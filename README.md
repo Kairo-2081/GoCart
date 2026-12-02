@@ -33,7 +33,7 @@ own stores, and admins keep the platform honest, all on one PostgreSQL schema.
 [Product tour](#product-tour) · [How an order moves](#how-an-order-moves) ·
 [Seller approval](#seller-approval) · [Data model](#data-model) ·
 [Architecture](#architecture) · [Security](#security) ·
-[Quality](#quality) · [Benchmarks](#benchmarks) · [Get started](#get-started) ·
+[Quality](#quality) · [Benchmarks](#benchmarks) · [Targets](#target-benchmarks) · [Get started](#get-started) ·
 [Status](#project-status-and-next-steps)
 
 </div>
@@ -415,6 +415,19 @@ SKIP_LIGHTHOUSE=1 ./scripts/benchmark.sh      # app size
 throwaway database in a temporary folder, loads `schema.sql` and [`bench/seed.sql`](bench/seed.sql),
 and deletes it afterwards. It never touches `DATABASE_URL`. `benchmark.sh` needs Node and, for
 Lighthouse, Chrome.
+
+## Target benchmarks
+
+Where the numbers should go next, and how. Measured with the same commands as
+[Benchmarks](#benchmarks), on the same kind of machine.
+
+| Metric | Now | Target | How to get there |
+| --- | --- | --- | --- |
+| Checkouts per second, 16 customers | 2,981 | **5,000** | `process_checkout` reads the cart about seven times: a count, a lock, an availability check, a stock check, the subtotal, the items JSON and the order items. Lock and read the cart rows once into a temporary set, then decrement stock with one `UPDATE products ... WHERE stock >= quantity RETURNING`, which checks stock as it writes. The `COUNT(*)` goes too: the locking query already shows whether the cart is empty. |
+| Average checkout time | 5.4 ms | **under 3 ms** | The same rewrite: fewer statements per transaction means fewer round trips inside the procedure. |
+| Overselling at higher concurrency | 0, at 16 clients | **0 at 64 clients** | Already correct at 16. Prove it holds under heavier contention: `CLIENTS=64 ./bench/checkout-bench.sh`, and run it again after every change to the procedure. |
+| JavaScript on the first page, gzipped | 116 KB, the whole app in one file | **under 60 KB** | Nothing is split: the storefront, the customer, seller and admin dashboards all ship in one 473 KB file. Load each dashboard with `React.lazy` and `Suspense`, so a shopper downloads only the storefront, and split React into its own chunk. `SKIP_LIGHTHOUSE=1 ./scripts/benchmark.sh` shows the per-file sizes. |
+| Lighthouse performance, mobile | Not measured on a deployment | **90 or higher** | Deploy (Vercel is already configured in `vercel.json`) and run `./scripts/benchmark.sh <url>`. On a local lab run, total blocking time was 3.9 s, mostly from parsing that single bundle, so code splitting comes first. |
 
 ## Get started
 
