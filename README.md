@@ -33,7 +33,7 @@ own stores, and admins keep the platform honest, all on one PostgreSQL schema.
 [Product tour](#product-tour) · [How an order moves](#how-an-order-moves) ·
 [Seller approval](#seller-approval) · [Data model](#data-model) ·
 [Architecture](#architecture) · [Security](#security) ·
-[Quality](#quality) · [Get started](#get-started) ·
+[Quality](#quality) · [Benchmarks](#benchmarks) · [Get started](#get-started) ·
 [Status](#project-status-and-next-steps)
 
 </div>
@@ -387,6 +387,35 @@ middleware. In production `npm run build` bundles the server to
 All three pass on `main`. The tests cover the seeding rules only; the API
 routes and the UI have no automated tests yet.
 
+## Benchmarks
+
+The checkout rules live in the database (`process_checkout` in [`schema.sql`](schema.sql)), so
+the benchmark drives that procedure directly on a real PostgreSQL, with nothing in between.
+
+| Test | Result |
+| --- | --- |
+| **Race for scarce stock**: 2,000 customers, 16 at a time, all buying a product with 500 in stock | **Exactly 500 orders**, 1,500 refused with "Insufficient stock", stock ends at **0**, never below |
+| **Checkout throughput**: 16 customers checking out random products for 30 s | **2,981 checkouts/s**, 5.4 ms average, **0 failed** of 89,479 |
+| **App size**: everything the browser downloads, gzipped | **128 KB** (116 KB JS, 11 KB CSS, 0.5 KB HTML) |
+
+Measured on 2 December 2026 with PostgreSQL 16.15 on a 2-thread Intel Xeon at 2.3 GHz. Each
+checkout is a full transaction: lock the customer and the products, check stock and seller status,
+write the order and its items, decrement stock, empty the cart.
+
+### Run it yourself
+
+```bash
+./bench/checkout-bench.sh                     # race + 30 s throughput, 16 clients
+CLIENTS=32 DURATION=60 ./bench/checkout-bench.sh
+SKIP_LIGHTHOUSE=1 ./scripts/benchmark.sh      # app size
+./scripts/benchmark.sh https://your-deployment/   # app size + Lighthouse on a running copy
+```
+
+`checkout-bench.sh` needs PostgreSQL 14 or newer installed and runs as a normal user. It creates a
+throwaway database in a temporary folder, loads `schema.sql` and [`bench/seed.sql`](bench/seed.sql),
+and deletes it afterwards. It never touches `DATABASE_URL`. `benchmark.sh` needs Node and, for
+Lighthouse, Chrome.
+
 ## Get started
 
 ### Requirements
@@ -479,6 +508,8 @@ node -e "console.log(require('node:crypto').randomBytes(64).toString('hex'))"   
 ├── schema.sql           Tables, constraints, triggers, functions and the checkout procedure
 ├── docs/                Database design (ERD, keys, normalisation)
 ├── tests/               Node test-runner tests
+├── bench/               Checkout stress test (see Benchmarks)
+├── scripts/benchmark.sh App size and Lighthouse
 └── vercel.json          Vercel build and routing configuration
 ```
 
