@@ -1,0 +1,8 @@
+-- One checkout: put a random product in this client's cart, then run the real procedure.
+-- Each pgbench client is its own customer, so clients only compete for product rows.
+\set p random(1, :products)
+\set u random(1, 1000000000000)
+BEGIN;
+INSERT INTO cart (id, customer_id, product_id, quantity) VALUES ('k' || :client_id || '-' || :u, 'c' || (:client_id + 1), 'p' || :p, 1 + :u % 3);
+CALL process_checkout('o' || :client_id || '-' || :u, 't' || :client_id || '-' || :u, 'c' || (:client_id + 1), 60, 'Dhaka', 'Dhaka', '');
+END;
